@@ -1,4 +1,5 @@
-name: Upload Python Package
+
+name: Publish Velto CLI to PyPI
 
 on:
   release:
@@ -14,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pypi-publish-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.release.tag_name }}
+  group: pypi-publish-velto-cli-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.release.tag_name }}
   cancel-in-progress: false
 
 jobs:
@@ -22,6 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.release.tag_name }}
+      PACKAGE_NAME: velto-cli
 
     steps:
       - name: Validate tag format
@@ -29,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ ! "$RELEASE_TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Invalid release tag: $RELEASE_TAG (expected vX.Y.Z or X.Y.Z)"
+            echo "::error::Invalid release tag: $RELEASE_TAG"
             exit 1
           fi
 
@@ -42,7 +44,10 @@ jobs:
       - name: Verify the GitHub release exists
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName
+        run: |
+          set -euo pipefail
+          release_tag="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          [[ "$release_tag" == "$RELEASE_TAG" ]]
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -54,17 +59,25 @@ jobs:
           curl -fsSL https://install.python-poetry.org | POETRY_VERSION=2.4.1 python3 -
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Validate tag matches package version
+      - name: Validate package name and release version
         shell: bash
         run: |
           set -euo pipefail
           expected="${RELEASE_TAG#v}"
           actual="$(poetry version --short)"
+          package="$(poetry version | awk '{print $1}')"
+
+          if [[ "$package" != "$PACKAGE_NAME" ]]; then
+            echo "::error::Expected $PACKAGE_NAME, found $package"
+            exit 1
+          fi
+
           if [[ "$actual" != "$expected" ]]; then
             echo "::error::Version mismatch: tag $RELEASE_TAG, pyproject.toml $actual"
             exit 1
           fi
-          echo "Verified velto $actual from tag $RELEASE_TAG"
+
+          echo "Verified $package $actual"
 
       - name: Reject versions already published on PyPI
         shell: bash
@@ -74,18 +87,22 @@ jobs:
           import urllib.error
           import urllib.request
 
+          package = os.environ["PACKAGE_NAME"]
           version = os.environ["RELEASE_TAG"].removeprefix("v")
-          url = f"https://pypi.org/pypi/velto/{version}/json"
+          url = f"https://pypi.org/pypi/{package}/{version}/json"
+
           try:
               with urllib.request.urlopen(url, timeout=20):
                   pass
           except urllib.error.HTTPError as exc:
               if exc.code == 404:
-                  print(f"velto {version} is not on PyPI; publication may proceed.")
+                  print(f"{package} {version} is not on PyPI.")
               else:
                   raise
           else:
-              raise SystemExit(f"::error::velto {version} already exists on PyPI.")
+              raise SystemExit(
+                  f"::error::{package} {version} already exists on PyPI."
+              )
           PY
 
       - name: Build wheel and source distribution
@@ -101,31 +118,42 @@ jobs:
           import zipfile
           from pathlib import Path
 
+          package = os.environ["PACKAGE_NAME"]
+          normalized = package.replace("-", "_")
           version = os.environ["RELEASE_TAG"].removeprefix("v")
+
           artifacts = sorted(Path("dist").iterdir())
           wheels = [p for p in artifacts if p.suffix == ".whl"]
           sdists = [p for p in artifacts if p.name.endswith(".tar.gz")]
+
           assert len(artifacts) == 2 and len(wheels) == 1 and len(sdists) == 1, artifacts
-          assert wheels[0].name.startswith(f"velto-{version}-"), wheels[0].name
-          assert sdists[0].name == f"velto-{version}.tar.gz", sdists[0].name
+          assert wheels[0].name.startswith(f"{normalized}-{version}-"), wheels[0].name
+          assert sdists[0].name == f"{normalized}-{version}.tar.gz", sdists[0].name
 
           with zipfile.ZipFile(wheels[0]) as archive:
-              names = [n for n in archive.namelist() if n.endswith(".dist-info/METADATA")]
+              names = [
+                  n for n in archive.namelist()
+                  if n.endswith(".dist-info/METADATA")
+              ]
               assert len(names) == 1, names
               wheel_info = email.message_from_bytes(archive.read(names[0]))
 
           with tarfile.open(sdists[0], "r:gz") as archive:
-              members = [m for m in archive.getmembers() if m.name.endswith("/PKG-INFO")]
+              members = [
+                  m for m in archive.getmembers()
+                  if m.name.endswith("/PKG-INFO")
+              ]
               assert len(members) == 1, members
               stream = archive.extractfile(members[0])
               assert stream is not None
               sdist_info = email.message_from_bytes(stream.read())
 
           for info in (wheel_info, sdist_info):
-              assert info.get("Name", "").lower().replace("_", "-") == "velto", info.get("Name")
+              actual_name = info.get("Name", "").lower().replace("_", "-")
+              assert actual_name == package, info.get("Name")
               assert info.get("Version") == version, info.get("Version")
 
-          print(f"Validated velto {version}: {wheels[0].name} and {sdists[0].name}")
+          print(f"Validated {package} {version}")
           PY
 
       - name: Upload release distributions
@@ -141,9 +169,10 @@ jobs:
     needs: release-build
     environment:
       name: pypi
-      url: https://pypi.org/project/velto/
+      url: https://pypi.org/project/velto-cli/
     permissions:
       id-token: write
+
     steps:
       - name: Download distributions
         uses: actions/download-artifact@v4
@@ -164,6 +193,7 @@ jobs:
     env:
       RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.release.tag_name }}
       GH_TOKEN: ${{ github.token }}
+
     steps:
       - name: Download distributions
         uses: actions/download-artifact@v4
@@ -171,8 +201,8 @@ jobs:
           name: release-dists
           path: dist/
 
-      - name: Attach wheel and sdist to existing GitHub release
+      - name: Attach distributions to GitHub Release
         shell: bash
         run: |
           set -euo pipefail
-          gh release upload "$RELEASE_TAG" dist/*.whl dist/*.tar.gz --repo "$GITHUB_REPOSITORY"
+          gh release upload "$RELEASE_TAG" dist/*.whl dist/*.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
