@@ -660,6 +660,19 @@ files = [
 ]
 
 [[package]]
+name = "filelock"
+version = "4.3.2"
+description = "A platform independent file lock."
+optional = true
+python-versions = ">=3.11"
+groups = ["main"]
+markers = "python_version >= \"3.11\" and extra == \"mobile\""
+files = [
+    {file = "filelock-4.3.2-py3-none-any.whl", hash = "sha256:02a8801bc6b2a80921bf3d7895c63084d53bae2a3c86783adce5ae2b89a1825b"},
+    {file = "filelock-4.3.2.tar.gz", hash = "sha256:4f0a21c70447782453c06bb20a9863ee385ead1abaef22049af79289496851b3"},
+]
+
+[[package]]
 name = "idna"
 version = "3.20"
 description = "Internationalized Domain Names in Applications (IDNA)"
@@ -1605,4 +1618,4 @@ mobile = ["buildozer"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10,<3.14.20"
-content-hash = "b512d31269ba2d58d43e69d3286e0beb671d5c5638fd35031251206ecf764404"
+content-hash = "8151934bb7b5c0e92e4980f6a49882630d322ed75f206f04f02cdaf686387104"
