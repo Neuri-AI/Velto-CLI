@@ -714,23 +714,6 @@ Repository safety:
 
 ---
 
-## Alpha status
-
-The following areas are still under active development:
-
-- Some optional CLI flags may change or require further validation.
-- Mobile toolchains need target-compatible native packages and device validation.
-- Code signing and notarization require platform-specific tools and
-  credentials.
-- Compatibility depends on the framework, operating system, Python version,
-  dependency versions, and test environment.
-
-The compatibility matrix distinguishes successful, failed, and not-yet-tested
-combinations. It does not guarantee compatibility with every dependency
-revision or operating-system update.
-
----
-
 ## CLI Commands Reference
 
 Commands marked as requiring a project must be run from a generated velto
