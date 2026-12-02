@@ -6,13 +6,6 @@
   >
 </p>
 
-> [!WARNING]
-> **Velto CLI is currently in alpha.** Commands, flags, templates, packaging
-> behavior, and configuration formats may change between releases.
->
-> Supported workflows currently focus on desktop applications. Mobile
-> freezing is under active implementation and is not yet production certified.
-
 # Velto CLI
 
 > **The official developer CLI and project orchestrator for the
