@@ -406,6 +406,12 @@ def install_project(
         "PyInstaller",
         log_file,
     )
+    install_package(
+        conda,
+        environment,
+        "cython",
+        log_file,
+    )
 
     # `velto init` uses Poetry; it is not guaranteed on CI runners.
     install_package(
